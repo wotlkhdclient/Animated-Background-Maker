@@ -79,10 +79,10 @@ The **Cancel** button stops the conversion at any point.
 After a successful conversion, a string like this appears in the interface:
 
 ```
-MyAnimation|42
+MyAnimation|42|30
 ```
 
-Where `MyAnimation` is the name of the folder containing the BLP files, and `42` is the frame count.
+Where `MyAnimation` is the name of the folder containing the BLP files, `42` is the frame count and `30` is the FPS.
 
 #### How to add the animation to the game
 
@@ -106,6 +106,6 @@ Where `MyAnimation` is the name of the folder containing the BLP files, and `42`
     "cl", -- classic
     "ww", -- war within
     -- ...
-    "MyAnimation|42", -- your animation
+    "MyAnimation|42|30", -- your animation
 }
 ```

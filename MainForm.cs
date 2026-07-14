@@ -281,7 +281,7 @@ namespace ABGM
                     Clipboard.SetText(txtResult.Text);
             };
             var toolTip = new ToolTip();
-            toolTip.SetToolTip(txtResult, "Нажмите, чтобы скопировать в буфер обмена");
+            toolTip.SetToolTip(txtResult, "Click to copy to clipboard");
             y += txtResult.Height + 8;
 
             lblLog = new Label
@@ -434,7 +434,7 @@ namespace ABGM
                 txtVideo.Text = dlg.FileName;
                 if (string.IsNullOrEmpty(txtOutput.Text))
                 {
-                    _outputDir = Path.GetDirectoryName(dlg.FileName);
+                    _outputDir = Path.GetDirectoryName(dlg.FileName) + "\\" + Path.GetFileNameWithoutExtension(dlg.FileName);
                     txtOutput.Text = _outputDir;
                 }
             }
@@ -602,6 +602,19 @@ namespace ABGM
             int fps = (int)nudFps.Value;
             string tmpDir = Path.Combine(Path.GetTempPath(), "blp_" + Guid.NewGuid().ToString("N"));
 
+            int resultFps;
+            if (allFps)
+            {
+                string probeExe = FindFfprobe();
+                double nativeFps = GetNativeFps(probeExe, _videoPath);
+                resultFps = nativeFps > 0 ? (int)Math.Round(nativeFps) : fps;
+                Log($"All-frames mode: native fps detected = {(nativeFps > 0 ? nativeFps.ToString("F2") : "unknown")}, rounded = {resultFps}");
+            }
+            else
+            {
+                resultFps = fps;
+            }
+
             try
             {
                 Directory.CreateDirectory(tmpDir);
@@ -682,7 +695,7 @@ namespace ABGM
                 string folderName = Path.GetFileName(_outputDir.TrimEnd(
                                                 Path.DirectorySeparatorChar,
                                                 Path.AltDirectorySeparatorChar));
-                string resultStr = $"{folderName}|{done}";
+                string resultStr = $"{folderName}|{done}|{resultFps}";
                 txtResult.Text = resultStr;
                 txtResult.Visible = true;
                 lblResultHint.Visible = true;
@@ -750,6 +763,53 @@ namespace ABGM
             if (logStdErr) p.BeginErrorReadLine();
             p.BeginOutputReadLine();
             return tcs.Task;
+        }
+
+        private static double GetNativeFps(string ffprobeExe, string videoPath)
+        {
+            if (string.IsNullOrEmpty(ffprobeExe) || !File.Exists(videoPath)) return 0;
+
+            try
+            {
+                var psi = new ProcessStartInfo(ffprobeExe)
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    Arguments = $"-v error -select_streams v:0 -show_entries stream=r_frame_rate -of default=noprint_wrappers=1 \"{videoPath}\""
+                };
+
+                using (var p = Process.Start(psi))
+                {
+                    string raw = p.StandardOutput.ReadToEnd();
+                    p.StandardError.ReadToEnd();
+                    p.WaitForExit();
+
+                    foreach (var line in raw.Split('\n'))
+                    {
+                        var parts = line.Trim().Split('=');
+                        if (parts.Length == 2 && parts[0] == "r_frame_rate")
+                        {
+                            string fps = parts[1];
+                            if (fps.Contains("/"))
+                            {
+                                var fp = fps.Split('/');
+                                if (double.TryParse(fp[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double n) &&
+                                    double.TryParse(fp[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) && d != 0)
+                                    return n / d;
+                            }
+                            else if (double.TryParse(fps, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v))
+                            {
+                                return v;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return 0;
         }
 
         private void InitializeComponent()
